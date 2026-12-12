@@ -59,9 +59,9 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 - SQLite 落盘在 `data/ttbox.db`（可用 `TTBOX_DB_PATH` 覆盖），启动时自动建表
 - 鉴权：设置 `TTBOX_API_KEY` 后，除 `/api/health` 外的接口都要求 `X-API-Key`；未设置时放行（本地开发）
 - Live Photo 输出单个 `.livp`，内含 HEIC + MOV；静帧写 Apple MakerNote `0x0011`，MOV 写 `com.apple.quicktime.content.identifier`
-- 前端插件：
-  - 代码库 `Ttbox-web/src/pages/CodeLibrary.vue`（id: `code-library`）
-  - 视频转 Live 图 `Ttbox-web/src/pages/LivePhoto.vue`（id: `live-photo`）
+- 前端页面：
+  - 代码库 `Ttbox-web/src/pages/CodeLibrary.vue`（独立导航页，路由 `/code-library`，不是插件）
+  - 视频转 Live 图 `Ttbox-web/src/pages/LivePhoto.vue`（插件 id: `live-photo`）
   - 后端地址/密钥在 `Ttbox-web/src/pages/Settings.vue` 配置，存 localStorage
 - **iPhone 实机导入 `.livp` 仍待验证**，缺 `still-image-time` 轨可能影响识别
 
