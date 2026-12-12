@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 av>=14.0
 pillow>=10.0
+pillow-heif>=1.0

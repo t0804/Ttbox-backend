@@ -6,13 +6,13 @@
 
 Ttbox 的 Python 后端服务，独立仓库、独立部署。前端仓库是 `Ttbox-web`（Vue + Electron + Web）。
 
-目前提供「视频转 iPhone Live Photo」能力。
+目前提供「视频转 iPhone Live Photo」能力，输出单个 `.livp` 文件。
 
 ## 技术栈
 
 - Python 3.12+、FastAPI、Uvicorn
-- PyAV（自带 FFmpeg 库，包含 libx264/AAC，不需要系统 ffmpeg）
-- Pillow（JPEG 静帧与 EXIF 写入）
+- PyAV（自带 FFmpeg 库，包含 libx264，不需要系统 ffmpeg）
+- Pillow + pillow-heif（HEIC 静帧与 EXIF 写入，wheel 自带 libheif）
 
 ## 目录结构
 
@@ -20,7 +20,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署。前端仓库是 `T
 app/
 ├── main.py                  # FastAPI 入口、CORS、健康检查
 ├── routers/
-│   └── live_photo.py        # POST /api/live-photo：上传、处理、打包 ZIP
+│   └── live_photo.py        # POST /api/live-photo：上传、处理、打包 .livp
 └── services/
     ├── video.py             # 探测、抽帧、转 MOV、写 QuickTime 元数据
     └── exif.py              # 大端 TIFF EXIF + Apple MakerNote（0x0011）
@@ -48,13 +48,14 @@ uvicorn app.main:app --reload --port 8000
 | `duration` | float | 输出片段时长 0.5–15 秒，默认 3 |
 | `max_width` | int | 输出最大宽度 240–3840，默认 1920 |
 
-返回 ZIP：`IMG_*.JPG` + `IMG_*.MOV` + `导入说明.txt`；响应头 `X-Live-Photo-Id` 是 asset identifier。
+返回单个 `.livp`（Apple 实况照片封装，ZIP_STORED），内含 `IMG_*.HEIC` + `IMG_*.MOV`；响应头 `X-Live-Photo-Id` 是 asset identifier。
 
 ## Live Photo 实现要点
 
-- 静帧：大端 TIFF EXIF，Apple MakerNote 前缀 `Apple iOS\0`，标签 `0x0011` 写 UUID 字符串
+- 静帧：HEIC（pillow-heif），大端 TIFF EXIF，Apple MakerNote 前缀 `Apple iOS\0`，标签 `0x0011` 写 UUID 字符串
 - 视频：QuickTime 容器（`ftyp: qt  `），`movflags=use_metadata_tags`，元数据键 `com.apple.quicktime.content.identifier` 写同一个 UUID
-- 两个文件的 identifier 必须一致，相册才会配对
+- 封装：`.livp` 是 store-only ZIP，两个文件同名，Photos 导入后按 identifier 自动配对
+- Live Photo 本质上就是「静帧 + MOV」两个文件，任何工具都无法生成「单个 HEIC 包含视频」的文件；`.livp` 是苹果的单文件封装形式
 
 ## 已知限制（重要）
 

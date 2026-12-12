@@ -1,4 +1,4 @@
-"""Live Photo 生成接口：上传视频 → 返回 JPG + MOV 压缩包。"""
+"""Live Photo 生成接口：上传视频 → 返回单个 .livp（内含 HEIC + MOV）。"""
 
 from __future__ import annotations
 
@@ -8,32 +8,22 @@ import tempfile
 import uuid
 import zipfile
 from datetime import datetime
-from io import BytesIO
 from pathlib import Path
 
+import pillow_heif
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from app.services.exif import build_exif
 from app.services.video import VideoError, extract_still, probe_video, transcode_live_video
 
+# 让 Pillow 支持读写 HEIC
+pillow_heif.register_heif_opener()
+
 router = APIRouter(tags=["live-photo"])
 
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MB
 MAX_CLIP_SECONDS = 15.0
-
-ZIP_README = """Ttbox 生成的 Live Photo 配对文件
-
-- IMG_*.JPG：静帧照片（EXIF 内写入 Apple ContentIdentifier）
-- IMG_*.MOV：Live Photo 视频（QuickTime 元数据写入同一个 ContentIdentifier）
-
-导入 iPhone：
-1. 把这两个文件放在同一目录，保持文件名一致
-2. 通过 AirDrop / 「文件」App 传到 iPhone
-3. 在「照片」App 导入，或在「文件」里全选后共享 → 存储到照片
-
-注意：两个文件必须一起导入，缺一不可。
-"""
 
 
 def _work_dir() -> Path:
@@ -89,11 +79,12 @@ def create_live_photo(
         except VideoError as exc:
             raise HTTPException(400, f"抽帧失败：{exc}") from exc
 
-        jpg_path = work_dir / "still.jpg"
+        # 静帧：HEIC + Apple MakerNote 里的 ContentIdentifier
+        heic_path = work_dir / "still.heic"
         image.save(
-            jpg_path,
-            "JPEG",
-            quality=92,
+            heic_path,
+            format="HEIF",
+            quality=90,
             exif=build_exif(asset_id, image.width, image.height),
         )
 
@@ -105,19 +96,19 @@ def create_live_photo(
         except Exception as exc:  # PyAV/编码器异常
             raise HTTPException(500, f"视频转码失败：{exc}") from exc
 
+        # .livp 是 Apple 的实况照片单文件封装：store-only ZIP，内含同名 HEIC + MOV
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        zip_buffer = BytesIO()
-        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.write(jpg_path, f"IMG_{stamp}.JPG")
+        livp_path = work_dir / f"IMG_{stamp}.livp"
+        with zipfile.ZipFile(livp_path, "w", zipfile.ZIP_STORED) as archive:
+            archive.write(heic_path, f"IMG_{stamp}.HEIC")
             archive.write(mov_path, f"IMG_{stamp}.MOV")
-            archive.writestr("导入说明.txt", ZIP_README)
-        payload = zip_buffer.getvalue()
+        payload = livp_path.read_bytes()
 
         headers = {
-            "Content-Disposition": f'attachment; filename="live-photo-{stamp}.zip"',
+            "Content-Disposition": f'attachment; filename="IMG_{stamp}.livp"',
             "X-Live-Photo-Id": asset_id,
             "X-Video-Duration": f'{result["duration"]:.2f}',
         }
-        return Response(content=payload, media_type="application/zip", headers=headers)
+        return Response(content=payload, media_type="application/octet-stream", headers=headers)
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
