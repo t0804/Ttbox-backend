@@ -55,6 +55,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 ├── requirements.txt
 ├── README.md
 ├── AGENTS.md
+├── .env.example                 # 环境变量占位模板
 └── .gitignore
 ```
 
@@ -78,6 +79,8 @@ pip install -r requirements.txt
 
 # 设置管理员密码（写入 .env，只需执行一次）
 python scripts/set_password.py
+# 或者复制示例再改
+Copy-Item .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -194,6 +197,7 @@ uvicorn app.main:app --reload --port 8000
 | 2026-12-12 | 代码库 SQLite CRUD + X-API-Key 鉴权；提交 `4128a07` |
 | 2026-12-13 | 改为管理员密码登录 + 公开只读/管理员写权限；新增 `/api/auth/*` |
 | 2026-12-13 | 支持 `.env`，新增 `scripts/set_password.py`；`/api/auth/me` 返回 configured |
+| 2026-12-13 | 新增 `.env.example` 占位模板，确认 `.env` 不被提交 |
 
 ## 常见问题
 
@@ -209,5 +213,6 @@ uvicorn app.main:app --reload --port 8000
 
 - 公网必须设置密码哈希和 `TTBOX_SESSION_SECRET`，并启用 HTTPS
 - 不要把管理员密码、令牌写进前端构建产物或日志
-- `data/` 已在 `.gitignore`，不要提交用户数据
+- `.env` 已被 `.gitignore` 忽略，只提交 `.env.example` 占位模板
+- `data/` 也在 `.gitignore`，不要提交用户数据
 - 不要用微信/QQ 传实况照片（会丢元数据）

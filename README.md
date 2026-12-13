@@ -45,6 +45,14 @@ python scripts/set_password.py
 
 按提示输入两次密码，脚本会把 PBKDF2 哈希和会话密钥写入 `.env`，重启 uvicorn 即可。`.env` 已加入 `.gitignore`。
 
+也可以复制示例文件再改：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+`.env` 不会提交，仓库里只保留 `.env.example`（占位示例）。
+
 也可以手动编辑 `.env`（适合本地开发）：
 
 ```ini
