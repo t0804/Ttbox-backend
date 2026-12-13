@@ -15,11 +15,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import require_owner
 from app.db import init_db
+from app.env import load_env
 from app.routers.auth import router as auth_router
 from app.routers.live_photo import router as live_photo_router
 from app.routers.snippets import router as snippets_router
 
-# 启动时建表（幂等）
+# 先加载项目根目录的 .env，再建表（幂等）
+load_env()
 init_db()
 
 app = FastAPI(title="Ttbox Backend", version="0.3.0")

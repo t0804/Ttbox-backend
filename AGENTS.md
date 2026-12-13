@@ -40,6 +40,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 ├── app/
 │   ├── main.py                  # FastAPI 入口、CORS、路由挂载、/api/health
 │   ├── auth.py                  # 密码哈希、会话令牌、owner 鉴权依赖
+│   ├── env.py                   # 读取项目根目录 .env
 │   ├── db.py                    # SQLite 连接、建表（data/ttbox.db）
 │   ├── routers/
 │   │   ├── auth.py              # 登录 / me / logout
@@ -49,6 +50,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 │       ├── video.py             # 抽帧、转 MOV、写 QuickTime 元数据
 │       ├── exif.py              # 大端 TIFF EXIF + Apple MakerNote
 │       └── snippets.py          # 片段存取、搜索、统计
+├── scripts/set_password.py      # 生成密码哈希并写入 .env
 ├── data/                        # SQLite 文件（不提交）
 ├── requirements.txt
 ├── README.md
@@ -61,6 +63,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 - 仓库：`https://github.com/t0804/Ttbox-backend`，分支 `main`
 - 代码库读接口公开；写接口需要管理员
 - 管理员密码支持 `TTBOX_ADMIN_PASSWORD_HASH`（PBKDF2）或 `TTBOX_ADMIN_PASSWORD`（本地开发）
+- 支持项目根目录 `.env`（`app/env.py` 启动时加载，已存在的环境变量优先）
 - 会话令牌 HMAC-SHA256 签名，有效期默认 168 小时
 - 前端管理入口 `/admin`（密码登录），公开代码库页面只读
 - Live Photo 输出单个 `.livp`（HEIC + MOV）
@@ -73,11 +76,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# 生成管理员密码哈希
-python -c "from app.auth import hash_password; print(hash_password('你的密码'))"
-
-$env:TTBOX_ADMIN_PASSWORD_HASH='pbkdf2_sha256$200000$...'
-$env:TTBOX_SESSION_SECRET='足够长的随机字符串'
+# 设置管理员密码（写入 .env，只需执行一次）
+python scripts/set_password.py
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -101,7 +101,7 @@ uvicorn app.main:app --reload --port 8000
 请求头：`Authorization: Bearer <token>`（或 `X-API-Key`）。
 
 - `POST /api/auth/login` → `{token, expires_at}`
-- `GET /api/auth/me` → `{role}`
+- `GET /api/auth/me` → `{role, configured}`
 - `POST /api/auth/logout`（无状态）
 - `POST /api/snippets`、`PUT/DELETE /api/snippets/{id}`
 - `GET /api/snippets/export`
@@ -112,7 +112,7 @@ uvicorn app.main:app --reload --port 8000
 ## 开发约定
 
 - 读接口保持公开；任何写操作必须挂 `Depends(require_owner)`
-- 密码只从环境变量读取，绝不写入代码、日志或响应
+- 密码只从 `.env` 或环境变量读取，绝不写入代码、日志或响应
 - 新增写接口时同步检查权限，并更新本文件「接口与权限」
 - 会话令牌只放 `Authorization` 头；前端存 localStorage，公网必须 HTTPS
 - 数据库短连接、参数绑定；表结构变更写在 `app/db.py` 的 `SCHEMA`
@@ -193,6 +193,7 @@ uvicorn app.main:app --reload --port 8000
 | 2026-12-12 | 静帧改 HEIC，输出 `.livp`；提交 `51bb48d` |
 | 2026-12-12 | 代码库 SQLite CRUD + X-API-Key 鉴权；提交 `4128a07` |
 | 2026-12-13 | 改为管理员密码登录 + 公开只读/管理员写权限；新增 `/api/auth/*` |
+| 2026-12-13 | 支持 `.env`，新增 `scripts/set_password.py`；`/api/auth/me` 返回 configured |
 
 ## 常见问题
 
@@ -200,6 +201,7 @@ uvicorn app.main:app --reload --port 8000
 - 登录 503：后端没有配置 `TTBOX_ADMIN_PASSWORD` / `_HASH`
 - 重启后登录失效：未设置 `TTBOX_SESSION_SECRET`，令牌用了进程随机密钥
 - `ModuleNotFoundError: pillow_heif`：`pip install -r requirements.txt`
+- 登录一直密码错误：多半是 PowerShell 用双引号设置 `TTBOX_ADMIN_PASSWORD_HASH`，`$200000` 被展开导致哈希损坏；改用 `python scripts/set_password.py` 写进 `.env`
 - 数据库被锁：确认没有多个进程写同一个 `ttbox.db`
 - iPhone 不识别实况照片：先确认导入方式，再检查 `still-image-time` 轨
 

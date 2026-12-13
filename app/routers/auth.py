@@ -33,7 +33,7 @@ def login(payload: LoginPayload) -> dict:
 
 @router.get("/me")
 def me(role: str = Depends(get_role)) -> dict:
-    return {"role": role}
+    return {"role": role, "configured": auth_configured()}
 
 
 @router.post("/logout", status_code=204)

@@ -37,23 +37,22 @@ uvicorn app.main:app --reload --port 8000
 
 ## 管理员配置
 
-推荐用密码哈希：
+在 backend 根目录执行一次：
 
 ```powershell
-# 生成哈希（在 backend 根目录执行）
-python -c "from app.auth import hash_password; print(hash_password('你的密码'))"
-
-$env:TTBOX_ADMIN_PASSWORD_HASH='pbkdf2_sha256$200000$...'
-$env:TTBOX_SESSION_SECRET='一串足够长的随机字符串'
-uvicorn app.main:app --port 8000
+python scripts/set_password.py
 ```
 
-本地开发也可以直接用明文密码（不要用于公网）：
+按提示输入两次密码，脚本会把 PBKDF2 哈希和会话密钥写入 `.env`，重启 uvicorn 即可。`.env` 已加入 `.gitignore`。
 
-```powershell
-$env:TTBOX_ADMIN_PASSWORD='dev-password'
-uvicorn app.main:app --port 8000
+也可以手动编辑 `.env`（适合本地开发）：
+
+```ini
+TTBOX_ADMIN_PASSWORD=dev-password
+TTBOX_SESSION_SECRET=随便一串长随机字符串
 ```
+
+> PowerShell 里不要用双引号设置 `TTBOX_ADMIN_PASSWORD_HASH`：`$200000` 会被当成变量展开，哈希会损坏，表现就是登录一直提示密码错误。用 `.env` 或单引号。
 
 - 未配置任何密码/API Key 时，写接口放行（仅适合本地开发）
 - 前端管理入口：`http://localhost:5173/#/admin`
