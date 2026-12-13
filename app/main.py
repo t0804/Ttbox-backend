@@ -4,21 +4,25 @@
     uvicorn app.main:app --reload --port 8000
 
 鉴权：
-    设置 TTBOX_API_KEY 后，除 /api/health 外的接口都要求 X-API-Key 请求头。
+    - 读接口（代码库列表/详情/统计/健康检查）公开
+    - 写接口（新增/修改/删除/导出、Live Photo 转码）需要管理员
+    - 管理员通过 POST /api/auth/login 用密码换取 Bearer 令牌
+    - 也兼容 X-API-Key（TTBOX_API_KEY），方便脚本调用
 """
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.auth import require_api_key
+from app.auth import require_owner
 from app.db import init_db
+from app.routers.auth import router as auth_router
 from app.routers.live_photo import router as live_photo_router
 from app.routers.snippets import router as snippets_router
 
 # 启动时建表（幂等）
 init_db()
 
-app = FastAPI(title="Ttbox Backend", version="0.2.0")
+app = FastAPI(title="Ttbox Backend", version="0.3.0")
 
 # 本地开发：允许前端 dev server / 打包页面直接调用
 app.add_middleware(
@@ -30,8 +34,9 @@ app.add_middleware(
     expose_headers=["Content-Disposition", "X-Live-Photo-Id", "X-Video-Duration"],
 )
 
-app.include_router(live_photo_router, prefix="/api", dependencies=[Depends(require_api_key)])
-app.include_router(snippets_router, prefix="/api", dependencies=[Depends(require_api_key)])
+app.include_router(auth_router, prefix="/api")
+app.include_router(live_photo_router, prefix="/api", dependencies=[Depends(require_owner)])
+app.include_router(snippets_router, prefix="/api")
 
 
 @app.get("/api/health")

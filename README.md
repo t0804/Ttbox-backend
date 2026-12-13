@@ -4,15 +4,27 @@ Ttbox 的 Python 后端服务，为前端仓库 `Ttbox-web`（Vue + Electron + W
 
 当前功能：
 
-- **视频转 iPhone Live Photo**：输出单个 `.livp`（HEIC + MOV）
-- **代码库**：常用代码片段的增删改查、搜索、标签、收藏
+- **代码库**：公开只读浏览；管理员通过 `/admin` 登录后新增/修改/删除/导出
+- **视频转 iPhone Live Photo**：管理员专用，输出单个 `.livp`（HEIC + MOV）
+
+## 权限模型
+
+| 能力 | 游客 | 管理员 |
+|------|------|--------|
+| 代码库列表/详情/统计/搜索 | ✅ | ✅ |
+| 新增/修改/删除片段 | ❌ 401 | ✅ |
+| 导出 JSON | ❌ 401 | ✅ |
+| 视频转 Live Photo | ❌ 401 | ✅ |
+| 健康检查 | ✅ | ✅ |
+
+管理员用密码登录换取 Bearer 令牌，不需要多用户账号体系。
 
 ## 技术栈
 
 - Python 3.12、FastAPI、Uvicorn
-- SQLite（标准库 `sqlite3`，文件即数据库）
-- PyAV（自带 FFmpeg 库，无需另装 ffmpeg）
-- Pillow + pillow-heif（HEIC 静帧与 EXIF 写入）
+- SQLite（标准库 `sqlite3`，WAL 模式）
+- PyAV（自带 FFmpeg，无需系统安装 ffmpeg）
+- Pillow + pillow-heif（HEIC 静帧与 EXIF）
 
 ## 启动
 
@@ -23,94 +35,95 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-接口文档：http://127.0.0.1:8000/docs
+## 管理员配置
 
-## 鉴权
+推荐用密码哈希：
 
-设置环境变量 `TTBOX_API_KEY` 后，除 `/api/health` 外的接口都要求请求头：
+```powershell
+# 生成哈希（在 backend 根目录执行）
+python -c "from app.auth import hash_password; print(hash_password('你的密码'))"
 
+$env:TTBOX_ADMIN_PASSWORD_HASH='pbkdf2_sha256$200000$...'
+$env:TTBOX_SESSION_SECRET='一串足够长的随机字符串'
+uvicorn app.main:app --port 8000
 ```
-X-API-Key: <你的密钥>
+
+本地开发也可以直接用明文密码（不要用于公网）：
+
+```powershell
+$env:TTBOX_ADMIN_PASSWORD='dev-password'
+uvicorn app.main:app --port 8000
 ```
 
-未设置该变量时不校验，方便本地开发。**公网部署务必设置，并使用 HTTPS。**
+- 未配置任何密码/API Key 时，写接口放行（仅适合本地开发）
+- 前端管理入口：`http://localhost:5173/#/admin`
 
 ## 接口
 
-### 健康检查
-
-`GET /api/health`（不需要 key）
-
-### 视频转 Live Photo
-
-`POST /api/live-photo`（multipart/form-data）
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `file` | 文件 | 视频，≤ 500 MB |
-| `time` | float | 静帧时间（秒），默认视频中点 |
-| `duration` | float | 输出片段时长 0.5–15 秒，默认 3 |
-| `max_width` | int | 输出最大宽度 240–3840，默认 1920 |
-
-返回单个 `.livp`；响应头 `X-Live-Photo-Id` 是 asset identifier。
-
-### 代码库
+### 公开
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/snippets` | 列表/搜索，参数 `q`、`language`、`tag`、`favorite`、`limit`、`offset` |
-| POST | `/api/snippets` | 新建，返回 201 |
+| GET | `/api/health` | 健康检查 |
+| GET | `/api/snippets` | 列表/搜索：`q`、`language`、`tag`、`favorite`、`limit`、`offset` |
 | GET | `/api/snippets/{id}` | 详情 |
-| PUT | `/api/snippets/{id}` | 更新 |
-| DELETE | `/api/snippets/{id}` | 删除，返回 204 |
-| GET | `/api/snippets/meta` | 语言/标签统计、总数、收藏数 |
-| GET | `/api/snippets/export` | 导出全部片段为 JSON |
+| GET | `/api/snippets/meta` | 总数、收藏数、语言/标签统计 |
 
-片段字段：`title`、`language`、`code`、`description`、`tags`（字符串数组）、`favorite`。
+### 管理员
+
+登录后把 `token` 放进请求头：`Authorization: Bearer <token>`。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/auth/login` | `{password}` → `{token, expires_at}` |
+| GET | `/api/auth/me` | 当前角色 `owner` / `guest` |
+| POST | `/api/auth/logout` | 无状态，客户端删 token 即可 |
+| POST | `/api/snippets` | 新建 |
+| PUT | `/api/snippets/{id}` | 更新 |
+| DELETE | `/api/snippets/{id}` | 删除 |
+| GET | `/api/snippets/export` | 导出全部片段 |
+| POST | `/api/live-photo` | 视频转 `.livp` |
+
+也兼容 `X-API-Key`（`TTBOX_API_KEY`），方便脚本调用。
 
 ## 数据库
 
-- 默认路径：`backend/data/ttbox.db`
-- 可用 `TTBOX_DB_PATH` 覆盖
-- 建表在启动时自动完成（幂等）
-- 备份：停止服务后复制 `data/ttbox.db` 即可
+- 默认 `data/ttbox.db`，可用 `TTBOX_DB_PATH` 覆盖
+- 启动时自动建表（幂等）
+- 备份：停止服务后复制 `ttbox.db`
 
 ## 环境变量
 
 | 变量 | 说明 |
 |------|------|
-| `TTBOX_API_KEY` | 设置后启用 API Key 鉴权 |
-| `TTBOX_DB_PATH` | SQLite 文件路径，默认 `data/ttbox.db` |
-| `TTBOX_WORK_DIR` | Live Photo 临时目录，默认系统临时目录 |
-
-前端通过 `VITE_API_BASE` 指定后端地址（默认 `http://127.0.0.1:8000`），API Key 在「设置」页保存。
+| `TTBOX_ADMIN_PASSWORD_HASH` | 管理员密码哈希（推荐） |
+| `TTBOX_ADMIN_PASSWORD` | 管理员明文密码（仅本地开发） |
+| `TTBOX_SESSION_SECRET` | 会话令牌签名密钥（公网必填） |
+| `TTBOX_SESSION_TTL_HOURS` | 会话有效期，默认 168 |
+| `TTBOX_API_KEY` | 可选，脚本调用，等价 owner |
+| `TTBOX_DB_PATH` | SQLite 路径 |
+| `TTBOX_WORK_DIR` | Live Photo 临时目录 |
 
 ## 已知限制
 
-- 代码库搜索使用 `LIKE` 子串匹配（中英文都可），未做分词/高级排序
-- 代码库暂不支持导入 JSON（只有导出）
-- 未做限流、审计、多用户隔离
-- Live Photo 尚未生成 `still-image-time` 元数据轨，iPhone 实机导入待验证
-- Live Photo 输出视频无声，未处理竖拍旋转
+- 未做登录失败锁定/限流（只有 0.4s 延迟）
+- 未做多用户、审计日志
+- Live Photo 尚未生成 `still-image-time` 轨，iPhone 实机导入待验证
+- 输出视频无声，未处理竖拍旋转
 
 ## 目录
 
 ```
 app/
-├── main.py                  # FastAPI 入口、CORS、鉴权、健康检查
-├── auth.py                  # X-API-Key 校验
+├── main.py                  # FastAPI 入口、CORS、路由挂载
+├── auth.py                  # 密码哈希、会话令牌、owner 依赖
 ├── db.py                    # SQLite 连接与建表
 ├── routers/
-│   ├── live_photo.py        # 视频转 .livp
-│   └── snippets.py          # 代码库 CRUD
+│   ├── auth.py              # 登录 / me / logout
+│   ├── live_photo.py        # 视频转 .livp（owner）
+│   └── snippets.py          # 代码库（读公开、写 owner）
 └── services/
-    ├── video.py             # 抽帧、转码 MOV、写 QuickTime 元数据
-    ├── exif.py              # Apple MakerNote / EXIF
-    └── snippets.py          # 片段存取、搜索、统计
+    ├── video.py
+    ├── exif.py
+    └── snippets.py
 ```
-
-## 导入 iPhone（Live Photo）
-
-1. 把 `.livp` AirDrop 到 iPhone，或在「文件」App 中打开并「存储到照片」
-2. 若不识别：改名为 `.zip` 解压，得到 HEIC + MOV，两个文件一起导入「照片」
-3. 相册按 ContentIdentifier 自动配对，不需要手动合并

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
+from app.auth import require_owner
 from app.services import snippets as repo
 
 router = APIRouter(prefix="/snippets", tags=["snippets"])
@@ -59,7 +60,7 @@ def snippet_meta() -> dict:
 
 
 @router.get("/export")
-def export_snippets() -> JSONResponse:
+def export_snippets(_owner: None = Depends(require_owner)) -> JSONResponse:
     payload = {
         "version": 1,
         "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -92,7 +93,7 @@ def list_snippets(
 
 
 @router.post("", response_model=Snippet, status_code=201)
-def create_snippet(payload: SnippetPayload) -> dict:
+def create_snippet(payload: SnippetPayload, _owner: None = Depends(require_owner)) -> dict:
     return repo.create_snippet(payload.model_dump())
 
 
@@ -105,7 +106,11 @@ def get_snippet(snippet_id: int) -> dict:
 
 
 @router.put("/{snippet_id}", response_model=Snippet)
-def update_snippet(snippet_id: int, payload: SnippetPayload) -> dict:
+def update_snippet(
+    snippet_id: int,
+    payload: SnippetPayload,
+    _owner: None = Depends(require_owner),
+) -> dict:
     snippet = repo.update_snippet(snippet_id, payload.model_dump())
     if not snippet:
         raise HTTPException(404, "片段不存在")
@@ -113,7 +118,7 @@ def update_snippet(snippet_id: int, payload: SnippetPayload) -> dict:
 
 
 @router.delete("/{snippet_id}", status_code=204)
-def delete_snippet(snippet_id: int) -> Response:
+def delete_snippet(snippet_id: int, _owner: None = Depends(require_owner)) -> Response:
     if not repo.delete_snippet(snippet_id):
         raise HTTPException(404, "片段不存在")
     return Response(status_code=204)
