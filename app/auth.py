@@ -3,11 +3,10 @@
 环境变量：
 - TTBOX_ADMIN_PASSWORD_HASH：PBKDF2 哈希（推荐，公网必须用这个或明文密码）
 - TTBOX_ADMIN_PASSWORD：明文密码（本地开发方便，不推荐公网）
-- TTBOX_SESSION_SECRET：会话令牌签名密钥；未设置时退回 TTBOX_API_KEY，再退回进程随机值
+- TTBOX_SESSION_SECRET：会话令牌签名密钥；未设置时使用进程随机值（重启后登录失效）
 - TTBOX_SESSION_TTL_HOURS：会话有效期，默认 168 小时
-- TTBOX_API_KEY：可选的脚本/兼容密钥，同时具备 owner 权限
 
-未配置任何密码/密钥时，写操作放行（方便本地开发）；公网部署必须配置。
+未配置管理员密码时，写操作放行（方便本地开发）；公网部署必须配置。
 """
 
 from __future__ import annotations
@@ -36,7 +35,6 @@ def auth_configured() -> bool:
     return bool(
         _env("TTBOX_ADMIN_PASSWORD_HASH")
         or _env("TTBOX_ADMIN_PASSWORD")
-        or _env("TTBOX_API_KEY")
     )
 
 
@@ -71,9 +69,6 @@ def _session_secret() -> bytes:
     secret = _env("TTBOX_SESSION_SECRET")
     if secret:
         return secret.encode("utf-8")
-    api_key = _env("TTBOX_API_KEY")
-    if api_key:
-        return api_key.encode("utf-8")
     return _EPHEMERAL_SECRET
 
 
@@ -123,21 +118,11 @@ def _bearer_token(authorization: str | None) -> str | None:
     return value.strip()
 
 
-def _api_key_valid(x_api_key: str | None) -> bool:
-    expected = _env("TTBOX_API_KEY")
-    if not expected or not x_api_key:
-        return False
-    return hmac.compare_digest(x_api_key.encode("utf-8"), expected.encode("utf-8"))
-
-
 def optional_owner(
     authorization: str | None = Header(default=None),
-    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> bool:
     """判断当前请求是否具备 owner 权限；未配置凭据时视为 owner（本地开发）。"""
     if not auth_configured():
-        return True
-    if _api_key_valid(x_api_key):
         return True
     token = _bearer_token(authorization)
     return bool(token and verify_session_token(token))
@@ -145,10 +130,9 @@ def optional_owner(
 
 def require_owner(
     authorization: str | None = Header(default=None),
-    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> None:
     """写操作依赖：必须是 owner。"""
-    if optional_owner(authorization, x_api_key):
+    if optional_owner(authorization):
         return
     raise HTTPException(
         status_code=401,

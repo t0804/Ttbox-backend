@@ -6,6 +6,7 @@ Ttbox 的 Python 后端服务，为前端仓库 `Ttbox-web`（Vue + Electron + W
 
 - **代码库**：公开只读浏览；管理员通过 `/admin` 登录后新增/修改/删除/导出
 - **视频转 iPhone Live Photo**：管理员专用，输出单个 `.livp`（HEIC + MOV）
+- **工具箱可见性**：公开读取隐藏列表；管理员在管理后台开关每个工具是否显示
 
 ## 权限模型
 
@@ -16,6 +17,8 @@ Ttbox 的 Python 后端服务，为前端仓库 `Ttbox-web`（Vue + Electron + W
 | 导出 JSON | ❌ 401 | ✅ |
 | 视频转 Live Photo | ❌ 401 | ✅ |
 | 健康检查 | ✅ | ✅ |
+| 读取工具箱可见性 | ✅ | ✅ |
+| 设置工具箱可见性 | ❌ 401 | ✅ |
 
 管理员用密码登录换取 Bearer 令牌，不需要多用户账号体系。
 
@@ -75,6 +78,7 @@ TTBOX_SESSION_SECRET=随便一串长随机字符串
 | GET | `/api/snippets` | 列表/搜索：`q`、`language`、`tag`、`favorite`、`limit`、`offset` |
 | GET | `/api/snippets/{id}` | 详情 |
 | GET | `/api/snippets/meta` | 总数、收藏数、语言/标签统计 |
+| GET | `/api/tools/visibility` | 被隐藏的工具 id 列表：`{hidden: [...]}` |
 
 ### 管理员
 
@@ -90,8 +94,7 @@ TTBOX_SESSION_SECRET=随便一串长随机字符串
 | DELETE | `/api/snippets/{id}` | 删除 |
 | GET | `/api/snippets/export` | 导出全部片段 |
 | POST | `/api/live-photo` | 视频转 `.livp` |
-
-也兼容 `X-API-Key`（`TTBOX_API_KEY`），方便脚本调用。
+| PUT | `/api/tools/visibility` | 整体覆盖隐藏列表：`{hidden: [...]}` |
 
 ## 数据库
 
@@ -107,7 +110,6 @@ TTBOX_SESSION_SECRET=随便一串长随机字符串
 | `TTBOX_ADMIN_PASSWORD` | 管理员明文密码（仅本地开发） |
 | `TTBOX_SESSION_SECRET` | 会话令牌签名密钥（公网必填） |
 | `TTBOX_SESSION_TTL_HOURS` | 会话有效期，默认 168 |
-| `TTBOX_API_KEY` | 可选，脚本调用，等价 owner |
 | `TTBOX_DB_PATH` | SQLite 路径 |
 | `TTBOX_WORK_DIR` | Live Photo 临时目录 |
 
@@ -128,9 +130,11 @@ app/
 ├── routers/
 │   ├── auth.py              # 登录 / me / logout
 │   ├── live_photo.py        # 视频转 .livp（owner）
-│   └── snippets.py          # 代码库（读公开、写 owner）
+│   ├── snippets.py          # 代码库（读公开、写 owner）
+│   └── tools.py             # 工具箱可见性（读公开、写 owner）
 └── services/
     ├── video.py
     ├── exif.py
-    └── snippets.py
+    ├── snippets.py
+    └── tools.py
 ```

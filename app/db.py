@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS snippets (
 
 CREATE INDEX IF NOT EXISTS idx_snippets_language ON snippets(language);
 CREATE INDEX IF NOT EXISTS idx_snippets_updated ON snippets(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS tool_visibility (
+  tool_id    TEXT    PRIMARY KEY,
+  visible    INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT    NOT NULL
+);
 """
 
 

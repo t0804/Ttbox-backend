@@ -17,14 +17,15 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 
 1. **代码库**：游客公开只读；管理员通过密码登录后增删改查、导出
 2. **视频转 iPhone Live Photo**：管理员专用，输出单个 `.livp`
+3. **工具箱可见性**：公开读取被隐藏的插件 id；管理员通过密码登录后设置
 
 ## 权限模型
 
-- 游客：代码库列表/详情/统计/搜索 + 健康检查
-- 管理员：新增/修改/删除/导出片段、Live Photo 转码
+- 游客：代码库列表/详情/统计/搜索 + 健康检查 + 工具箱可见性读取
+- 管理员：新增/修改/删除/导出片段、Live Photo 转码、设置工具箱可见性
 - 管理员登录：`POST /api/auth/login` 密码换 Bearer 令牌
-- 兼容 `X-API-Key`（`TTBOX_API_KEY`）供脚本调用
-- **未配置任何密码/密钥时写接口放行**（仅本地开发；公网必须配置）
+- **未配置任何管理员密码时写接口放行**（仅本地开发；公网必须配置）
+- 已移除 `X-API-Key` / `TTBOX_API_KEY` 兼容鉴权，只保留 Bearer 会话令牌
 
 ## 技术栈
 
@@ -45,11 +46,13 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 │   ├── routers/
 │   │   ├── auth.py              # 登录 / me / logout
 │   │   ├── live_photo.py        # POST /api/live-photo（owner）
-│   │   └── snippets.py          # 代码库：读公开、写 owner
+│   │   ├── snippets.py          # 代码库：读公开、写 owner
+│   │   └── tools.py             # 工具箱可见性：读公开、写 owner
 │   └── services/
 │       ├── video.py             # 抽帧、转 MOV、写 QuickTime 元数据
 │       ├── exif.py              # 大端 TIFF EXIF + Apple MakerNote
-│       └── snippets.py          # 片段存取、搜索、统计
+│       ├── snippets.py          # 片段存取、搜索、统计
+│       └── tools.py             # 隐藏工具 id 的存取
 ├── scripts/set_password.py      # 生成密码哈希并写入 .env
 ├── data/                        # SQLite 文件（不提交）
 ├── requirements.txt
@@ -59,7 +62,7 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 └── .gitignore
 ```
 
-## 当前状态（2026-12-13）
+## 当前状态（2026-12-14）
 
 - 仓库：`https://github.com/t0804/Ttbox-backend`，分支 `main`
 - 代码库读接口公开；写接口需要管理员
@@ -69,6 +72,8 @@ Ttbox 的 Python 后端服务，独立仓库、独立部署，为前端仓库 `T
 - 前端管理入口 `/admin`（密码登录），公开代码库页面只读
 - Live Photo 输出单个 `.livp`（HEIC + MOV）
 - iPhone 实机导入 `.livp` 仍待验证
+- 工具箱可见性：插件目录仍由前端硬编码，后端只保存被隐藏的插件 id（`tool_visibility` 表），没有记录的插件默认可见；管理后台「工具箱可见性」标签开关工具并保存
+- 只支持管理员密码登录换 Bearer 令牌；`X-API-Key` 已移除
 
 ## 启动与调试
 
@@ -98,10 +103,11 @@ uvicorn app.main:app --reload --port 8000
 - `GET /api/snippets`（`q`、`language`、`tag`、`favorite`、`limit`、`offset`）
 - `GET /api/snippets/{id}`
 - `GET /api/snippets/meta`
+- `GET /api/tools/visibility` → `{hidden: string[]}`
 
 ### 管理员
 
-请求头：`Authorization: Bearer <token>`（或 `X-API-Key`）。
+请求头：`Authorization: Bearer <token>`。
 
 - `POST /api/auth/login` → `{token, expires_at}`
 - `GET /api/auth/me` → `{role, configured}`
@@ -109,6 +115,7 @@ uvicorn app.main:app --reload --port 8000
 - `POST /api/snippets`、`PUT/DELETE /api/snippets/{id}`
 - `GET /api/snippets/export`
 - `POST /api/live-photo`
+- `PUT /api/tools/visibility`，请求体 `{hidden: string[]}`（整体覆盖隐藏列表；id 需匹配 `^[a-z0-9][a-z0-9-]{0,63}$`）
 
 片段字段：`title`（1-200）、`language`、`code`（≤200k）、`description`（≤5k）、`tags`（≤20，去重）、`favorite`。
 
@@ -144,6 +151,7 @@ uvicorn app.main:app --reload --port 8000
 - [ ] Live Photo 保留音频、处理竖拍旋转
 - [ ] pytest 测试（当前为手工脚本）
 - [ ] Docker 部署 + HTTPS 反代
+- [x] 工具箱可见性（公开读取隐藏列表，管理员设置）
 
 ## 未来优化方向
 
@@ -198,6 +206,8 @@ uvicorn app.main:app --reload --port 8000
 | 2026-12-13 | 改为管理员密码登录 + 公开只读/管理员写权限；新增 `/api/auth/*` |
 | 2026-12-13 | 支持 `.env`，新增 `scripts/set_password.py`；`/api/auth/me` 返回 configured |
 | 2026-12-13 | 新增 `.env.example` 占位模板，确认 `.env` 不被提交 |
+| 2026-12-14 | 新增 `tool_visibility` 表与 `/api/tools/visibility`（GET 公开 / PUT owner），管理后台可开关工具可见性 |
+| 2026-12-14 | 移除 `X-API-Key` / `TTBOX_API_KEY` 鉴权与对应文档，仅保留 Bearer 令牌 |
 
 ## 常见问题
 
